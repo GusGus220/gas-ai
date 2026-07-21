@@ -9,3 +9,5 @@ Requisitos e Instalación
    ```bash
    git clone [https://github.com/GusGus220/gas-ai.git](https://github.com/GusGus220/gas-ai.git)
    cd gas-ai
+2. **Modelo**
+   Introducir el modelo de vosk en una carpeta llamada "models" (así esta escrito el codigo para que reconozca el modelo).
