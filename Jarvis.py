@@ -47,7 +47,8 @@ import ctypes
 from ctypes import wintypes
 
 # ==================== CONFIGURACIÓN DE STACK LOCAL ====================
-VOSK_MODEL_PATH = r"C:\Users\juega\Downloads\vosk-model-small-es-0.42"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+VOSK_MODEL_PATH = os.path.join(BASE_DIR, "models", "vosk-model-small-es-0.42")
 LLAMA_REPO_ID = "QuantFactory/Meta-Llama-3-8B-Instruct-GGUF"
 LLAMA_FILENAME = "Meta-Llama-3-8B-Instruct.Q4_K_M.gguf"
 TTS_VOICE = "es-CO-SalomeNeural"
