@@ -1,0 +1,8 @@
+2026-06-20 19:48:20,996 - [INFO] - ✅ Reconocimiento de Voz Vosk configurado correctamente en local.
+2026-06-20 19:48:20,997 - [INFO] - 🧠 Cargando pesos de Llama 3 en memoria acelerada (GPU/RAM)...
+2026-06-20 19:48:22,982 - [INFO] - HTTP Request: GET https://huggingface.co/api/models/QuantFactory/Meta-Llama-3-8B-Instruct-GGUF "HTTP/1.1 200 OK"
+2026-06-20 19:48:23,296 - [INFO] - HTTP Request: GET https://huggingface.co/api/models/QuantFactory/Meta-Llama-3-8B-Instruct-GGUF/tree/main?recursive=true&expand=false "HTTP/1.1 200 OK"
+2026-06-20 19:48:23,579 - [INFO] - HTTP Request: HEAD https://huggingface.co/QuantFactory/Meta-Llama-3-8B-Instruct-GGUF/resolve/main/Meta-Llama-3-8B-Instruct.Q4_K_M.gguf "HTTP/1.1 302 Found"
+2026-06-20 19:48:23,582 - [WARNING] - Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-06-20 19:48:37,651 - [INFO] - ✅ Llama 3 Local listo para el despacho de comandos Pro.
+2026-06-20 19:48:37,908 - [INFO] - 🔊 Salida TTS lista. Estado de hardware de reproducción: ON

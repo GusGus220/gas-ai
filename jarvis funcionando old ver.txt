@@ -1,0 +1,2008 @@
+# Agregar estos imports adicionales al inicio del archivo después de los existentes
+import urllib.parse
+import locale
+import calendar
+import random
+import math
+import webbrowser
+import subprocess
+import io
+import traceback
+from datetime import datetime
+import tempfile
+import queue
+import threading
+import logging
+import asyncio
+import time
+import json
+import sys
+import socket
+import threading
+from flask import Flask, request, jsonify
+from flask_socketio import SocketIO, emit
+import json
+import os
+import geocoder
+from geopy.geocoders import Nominatim
+from geopy.distance import geodesic
+import feedparser
+import pytz
+from datetime import timezone
+import os
+import sys
+import traceback
+
+# Modificar la clase CompleteSystemFunctions para incluir información en tiempo real
+
+
+"""
+GAS (Generative Assistant System) - Versión Completa con Control Total de PC
+Asistente de voz con funciones avanzadas y control completo del sistema
+"""
+
+
+# Dependencias externas
+try:
+    import sounddevice as sd
+    import vosk
+    import edge_tts
+    from llama_cpp import Llama
+    import pygame
+    import pyautogui
+    from pynput.keyboard import Key
+    import pynput.keyboard as keyboard
+    import psutil
+    import win32gui
+    import win32con
+    import win32api
+    import win32process
+    import win32clipboard
+    import requests
+    import ctypes
+    from ctypes import wintypes
+except ImportError as e:
+    print(f"❌ Error importando dependencias: {e}")
+    print("📦 Instala con: pip install sounddevice vosk edge-tts llama-cpp-python pygame pynput psutil pywin32 requests")
+    sys.exit(1)
+
+# ==================== CONFIGURACIÓN ====================
+
+VOSK_MODEL_PATH = r"C:\Users\juega\Downloads\vosk-model-small-es-0.42"
+LLAMA_REPO_ID = "QuantFactory/Meta-Llama-3-8B-Instruct-GGUF"
+LLAMA_FILENAME = "Meta-Llama-3-8B-Instruct.Q4_K_M.gguf"
+TTS_VOICE = "es-CO-SalomeNeural"
+TTS_RATE = "+25%"
+TTS_VOLUME = "-50%"
+SAMPLERATE = 16000
+
+NOTES_FILE = "jarvis_notes.txt"
+REMINDERS_FILE = "jarvis_reminders.json"
+
+# ==================== LOGGING ====================
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(threadName)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler('gas_complete_pc.log', encoding='utf-8', mode='w')
+    ]
+)
+logger = logging.getLogger("GAS")
+
+# ==================== CLASES BASE ====================
+
+
+class SimpleSpeech:
+    def __init__(self):
+        if not os.path.exists(VOSK_MODEL_PATH):
+            raise FileNotFoundError(
+                f"Modelo Vosk no encontrado: {VOSK_MODEL_PATH}")
+
+        self.model = vosk.Model(VOSK_MODEL_PATH)
+        self.recognizer = vosk.KaldiRecognizer(self.model, SAMPLERATE)
+        logger.info("✅ Vosk inicializado")
+
+    def process_audio(self, audio_data):
+        try:
+            if self.recognizer.AcceptWaveform(audio_data):
+                result = json.loads(self.recognizer.Result())
+                text = result.get("text", "").strip()
+                if text:
+                    logger.info(f"🗣️ Reconocido: {text}")
+                    return text
+        except Exception as e:
+            logger.error(f"Error procesando audio: {e}")
+        return None
+
+
+class SimpleLlama:
+    def __init__(self):
+        try:
+            logger.info("🧠 Cargando Llama...")
+            self.llm = Llama.from_pretrained(
+                repo_id=LLAMA_REPO_ID,
+                filename=LLAMA_FILENAME,
+                n_threads=4,
+                n_gpu_layers=8,
+                verbose=False
+            )
+            logger.info("✅ Llama cargado")
+        except Exception as e:
+            logger.error(f"Error cargando Llama: {e}")
+            raise
+
+    def generate_response(self, text):
+        try:
+            messages = [
+                {"role": "system", "content": "Eres GAS, un asistente de voz. Responde de forma breve y útil."},
+                {"role": "user", "content": text}
+            ]
+
+            response = self.llm.create_chat_completion(
+                messages=messages,
+                max_tokens=150,
+                temperature=0.7
+            )
+
+            return response['choices'][0]['message']['content'].strip()
+        except Exception as e:
+            logger.error(f"Error generando respuesta: {e}")
+            return "Lo siento, no pude procesar tu solicitud."
+
+
+class SafeAudioTTS:
+    """TTS con audio real pero completamente seguro"""
+
+    def __init__(self):
+        self._load_tts_config()
+        self.audio_enabled = True
+        self.pygame_ready = False
+        self._init_pygame()
+        logger.info(
+            f"✅ TTS inicializado - Audio: {'ON' if self.audio_enabled else 'OFF'}")
+
+    def _load_tts_config(self):
+        """Cargar configuración de TTS desde archivo"""
+        global TTS_VOICE, TTS_RATE, TTS_VOLUME
+        try:
+            if os.path.exists('jarvis_config.json'):
+                with open('jarvis_config.json', 'r', encoding='utf-8') as f:
+                    config = json.load(f)
+                    TTS_VOICE = config.get('tts_voice', TTS_VOICE)
+                    TTS_RATE = config.get('tts_rate', TTS_RATE)
+                    TTS_VOLUME = config.get('tts_volume', TTS_VOLUME)
+                    logger.info(f"🔊 Configuración TTS cargada")
+        except Exception as e:
+            logger.warning(f"⚠️ Error cargando configuración TTS: {e}")
+
+    def _init_pygame(self):
+        """Inicializa pygame de forma segura"""
+        try:
+            pygame.mixer.pre_init(frequency=22050, size=-
+                                  16, channels=2, buffer=512)
+            pygame.mixer.init()
+            self.pygame_ready = True
+            logger.info("✅ Pygame mixer inicializado")
+        except Exception as e:
+            logger.error(f"⚠️ Pygame falló: {e} - Continuando solo con texto")
+            self.audio_enabled = False
+
+    async def speak(self, text):
+        try:
+            logger.info(f"🔊 TTS: {text[:50]}...")
+
+            # SIEMPRE mostrar texto (fallback seguro)
+            print(f"\n🤖 GAS DICE: {text}\n")
+
+            # Intentar audio solo si está habilitado
+            if self.audio_enabled and self.pygame_ready:
+                await self._try_audio(text)
+            else:
+                # Simular tiempo sin audio
+                palabras = len(text.split())
+                tiempo_estimado = max(1, palabras * 0.3)
+                await asyncio.sleep(min(tiempo_estimado, 8))
+
+            logger.info("✅ TTS completado")
+
+        except Exception as e:
+            logger.error(f"Error en TTS: {e}")
+
+    async def _try_audio(self, text):
+        """Intenta reproducir audio de forma segura"""
+        try:
+            logger.info("🎵 Intentando generar audio...")
+
+            communicate = edge_tts.Communicate(
+                text, voice=TTS_VOICE, rate=TTS_RATE, volume=TTS_VOLUME)
+            audio_buffer = io.BytesIO()
+
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_buffer.write(chunk["data"])
+
+            if audio_buffer.tell() == 0:
+                logger.warning("⚠️ No se generó audio - usando solo texto")
+                return
+
+            audio_buffer.seek(0)
+            await self._play_with_timeout(audio_buffer)
+
+        except Exception as e:
+            logger.warning(f"⚠️ Audio falló: {e} - Continuando con texto")
+
+    async def _play_with_timeout(self, audio_buffer):
+        """Reproduce con timeout muy estricto"""
+        def safe_play():
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+                    temp_path = f.name
+                    f.write(audio_buffer.getvalue())
+
+                pygame.mixer.music.load(temp_path)
+                pygame.mixer.music.play()
+
+                start_time = time.time()
+                while pygame.mixer.music.get_busy():
+                    if time.time() - start_time > 15:
+                        pygame.mixer.music.stop()
+                        break
+                    time.sleep(0.1)
+
+                logger.info("✅ Audio reproducido exitosamente")
+
+            except Exception as e:
+                logger.warning(f"⚠️ Reproducción falló: {e}")
+            finally:
+                try:
+                    pygame.mixer.music.unload()
+                    os.remove(temp_path)
+                except:
+                    pass
+
+        import concurrent.futures
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(safe_play)
+            try:
+                future.result(timeout=20)
+            except concurrent.futures.TimeoutError:
+                logger.warning("⚠️ Audio timeout - continuando")
+                try:
+                    pygame.mixer.music.stop()
+                except:
+                    pass
+            except Exception as e:
+                logger.warning(f"⚠️ Error executor: {e}")
+
+    def disable_audio(self):
+        self.audio_enabled = False
+        logger.info("🔇 Audio desactivado - solo texto")
+
+    def enable_audio(self):
+        if self.pygame_ready:
+            self.audio_enabled = True
+            logger.info("🔊 Audio reactivado")
+
+
+class CompleteSystemFunctions:
+    """Funciones completas del asistente con control total de PC"""
+
+    def __init__(self, speak_callback=None):
+        self.realtime_available = True
+        self.speak = speak_callback
+        self.reminders = self._load_reminders()
+        self.user32 = ctypes.windll.user32
+        self.kernel32 = ctypes.windll.kernel32
+
+        # Configurar locale para fechas en español
+        try:
+            locale.setlocale(locale.LC_TIME, 'es_PE.GMT-5')
+        except:
+            try:
+                locale.setlocale(locale.LC_TIME, 'Spanish_Perú.1252')
+            except:
+                pass
+
+    def _load_reminders(self):
+        try:
+            if os.path.exists(REMINDERS_FILE):
+                with open(REMINDERS_FILE, 'r', encoding='gmt-5') as f:
+                    return json.load(f)
+            return []
+        except Exception as e:
+            logger.warning(f"Error cargando recordatorios: {e}")
+            return []
+
+    def _save_reminders(self):
+        try:
+            with open(REMINDERS_FILE, 'w', encoding='utf-8') as f:
+                json.dump(self.reminders, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            logger.error(f"Error guardando recordatorios: {e}")
+
+    def handle_command(self, text):
+        """Manejador principal de comandos con todas las funcionalidades incluyendo información en tiempo real"""
+        text_lower = text.lower().strip()
+
+        # === COMANDOS DE APLICACIONES ===
+        if "abre" in text_lower or "abrir" in text_lower or "open" in text_lower:
+            return self._openApp(text_lower)
+
+        # === INFORMACIÓN DE CLIMA Y TIEMPO ===
+        elif "clima" in text_lower or ("tiempo" in text_lower and "atmosférico" in text_lower):
+            if "en" in text_lower:
+                city = self._extract_city_from_text(text_lower)
+                return self._get_weather(city)
+            else:
+                return self._get_local_weather()
+
+        elif "temperatura" in text_lower and "ciudad" in text_lower:
+            return self._get_temperature_info(text_lower)
+
+        elif "pronóstico" in text_lower or "pronostico" in text_lower:
+            return self._get_weather_forecast(text_lower)
+
+        # === INFORMACIÓN GEOGRÁFICA ===
+        elif "ubicación" in text_lower or "donde estoy" in text_lower:
+            return self._get_current_location()
+
+        elif "distancia" in text_lower and ("de" in text_lower and "a" in text_lower):
+            return self._get_distance_between_cities(text_lower)
+
+        elif "ruta" in text_lower or "como llegar" in text_lower:
+            return self._get_route_info(text_lower)
+
+        # === INFORMACIÓN DE TIEMPO Y ZONAS HORARIAS ===
+        elif "hora en" in text_lower:
+            return self._get_time_in_city(text_lower)
+
+        elif "zona horaria" in text_lower:
+            return self._get_timezone_info(text_lower)
+
+        elif "amanecer" in text_lower or "atardecer" in text_lower:
+            return self._get_sunrise_sunset(text_lower)
+
+        # === NOTICIAS E INFORMACIÓN ACTUAL ===
+        elif "noticias" in text_lower:
+            return self._get_news(text_lower)
+
+        elif "cotización" in text_lower or "dólar" in text_lower or "euro" in text_lower:
+            return self._get_currency_rates(text_lower)
+
+        elif "bitcoin" in text_lower or "criptomoneda" in text_lower:
+            return self._get_crypto_prices(text_lower)
+
+        # === INFORMACIÓN ASTRONÓMICA ===
+        elif "luna" in text_lower and ("fase" in text_lower or "llena" in text_lower):
+            return self._get_moon_phase()
+
+        elif "iss" in text_lower or "estación espacial" in text_lower:
+            return self._get_iss_location()
+
+        # === INFORMACIÓN DE INTERNET ===
+        elif "mi ip" in text_lower and "detallada" in text_lower:
+            return self._get_detailed_ip_info()
+
+        elif "velocidad internet" in text_lower:
+            return self._test_internet_speed()
+
+        # === COMANDOS DE TIEMPO ORIGINALES ===
+        elif "hora" in text_lower and "en" not in text_lower:
+            return f"Son las {datetime.now().strftime('%H:%M')}"
+
+        elif "fecha" in text_lower:
+            now = datetime.now()
+            return f"Hoy es {now.strftime('%A %d de %B de %Y')}"
+
+        elif "día" in text_lower and ("semana" in text_lower or "hoy" in text_lower):
+            dias = ["lunes", "martes", "miércoles",
+                    "jueves", "viernes", "sábado", "domingo"]
+            return f"Hoy es {dias[datetime.now().weekday()]}"
+
+        # === RESTO DE COMANDOS ORIGINALES ===
+        # [Mantener todos los comandos originales del control de sistema, etc.]
+
+        # === CONTROL DE SISTEMA ===
+        elif "apagar" in text_lower or "shutdown" in text_lower:
+            return self._shutdown_system(text_lower)
+
+        elif "reiniciar" in text_lower or "restart" in text_lower:
+            return self._restart_system()
+
+        elif "hibernar" in text_lower or "hibernate" in text_lower:
+            return self._hibernate_system()
+
+        elif "suspender" in text_lower or "sleep" in text_lower:
+            return self._sleep_system()
+
+        elif "bloquear" in text_lower or "lock" in text_lower:
+            return self._lock_system()
+
+        # === CONTROL DE VENTANAS ===
+        elif "maximizar" in text_lower:
+            return self._maximize_window()
+
+        elif "minimizar" in text_lower:
+            return self._minimize_window()
+
+        elif "cerrar ventana" in text_lower:
+            return self._close_window()
+
+        elif "cambiar ventana" in text_lower or "alt tab" in text_lower:
+            return self._switch_window()
+
+        # === CONTROL DE ARCHIVOS ===
+        elif "crear carpeta" in text_lower:
+            return self._create_folder(text)
+
+        elif "buscar archivo" in text_lower:
+            return self._search_files(text)
+
+        # === CONTROL DE PROCESOS ===
+        elif "procesos" in text_lower and "activos" in text_lower:
+            return self._list_processes()
+
+        elif "cerrar proceso" in text_lower or "kill" in text_lower:
+            return self._kill_process(text)
+
+        elif "uso de cpu" in text_lower or "rendimiento" in text_lower:
+            return self._system_performance()
+
+        # === CONTROL DE RED ===
+        elif "ip" in text_lower and ("local" in text_lower or "externa" in text_lower):
+            return self._get_ip_info()
+
+        elif "ping" in text_lower:
+            return self._ping_host(text)
+
+        # === CONTROL DE PANTALLA ===
+        elif "captura" in text_lower or "screenshot" in text_lower:
+            return self._take_screenshot()
+
+        # === CONTROL DE AUDIO ===
+        elif "volumen sistema" in text_lower:
+            return self._system_volume_control(text)
+
+        elif "silenciar sistema" in text_lower:
+            return self._mute_system()
+
+        # === AUTOMATIZACIÓN ===
+        elif "escribir texto" in text_lower or "type" in text_lower:
+            return self._type_text(text)
+
+        elif "presionar tecla" in text_lower:
+            return self._press_key(text)
+
+        elif "hacer clic" in text_lower or "click" in text_lower:
+            return self._mouse_click(text)
+
+        elif "mover mouse" in text_lower:
+            return self._move_mouse(text)
+
+        # === INFORMACIÓN DEL SISTEMA ===
+        elif "información sistema" in text_lower or "specs" in text_lower:
+            return self._system_info()
+
+        elif "espacio disco" in text_lower:
+            return self._disk_space()
+
+        # === BÚSQUEDA Y WEB ===
+        elif "buscar en google" in text_lower:
+            return self._google_search(text)
+
+        # === COMANDOS DE CÁLCULO ===
+        elif "calcula" in text_lower or "cuánto es" in text_lower:
+            return self._handle_calculation(text)
+
+        # === COMANDOS DE APLICACIONES ===
+        elif "abre" in text_lower or "abrir" in text_lower:
+            return self._openApp(text)
+
+        # === COMANDOS DE NOTAS ===
+        elif "nota" in text_lower or "apunta" in text_lower:
+            return self._handle_note(text)
+
+        elif "lee" in text_lower and "nota" in text_lower:
+            return self._read_notes()
+
+        # === COMANDOS DE RECORDATORIOS ===
+        elif "recuerda" in text_lower or "recordatorio" in text_lower:
+            return self._handle_reminder(text)
+
+        elif "recordatorios" in text_lower:
+            return self._list_reminders()
+
+        # === COMANDOS DE ENTRETENIMIENTO ===
+        elif "chiste" in text_lower or "broma" in text_lower:
+            return self._tell_joke()
+
+        elif "número aleatorio" in text_lower or "número random" in text_lower:
+            return self._random_number(text)
+
+        elif "moneda" in text_lower or "cara o cruz" in text_lower:
+            return self._flip_coin()
+
+        # === COMANDOS DE SPOTIFY/MÚSICA ===
+        elif any(word in text_lower for word in ["reproduce", "play", "música", "canción", "pon"]):
+            return self._handle_music_play(text)
+
+        elif any(word in text_lower for word in ["pausa", "pause", "para"]):
+            return self._handle_music_pause()
+
+        elif any(word in text_lower for word in ["siguiente", "next", "adelante"]):
+            return self._handle_music_next()
+
+        elif any(word in text_lower for word in ["anterior", "previous", "atrás"]):
+            return self._handle_music_previous()
+
+        elif any(word in text_lower for word in ["volumen", "volume"]):
+            return self._handle_music_volume(text)
+
+        # === COMANDOS DE ESTADO ===
+        elif "estado" in text_lower or "debug" in text_lower:
+            return self._system_status()
+
+        elif "activar audio" in text_lower:
+            return "activar_audio"
+
+        elif "desactivar audio" in text_lower:
+            return "desactivar_audio"
+
+        return None  # No es un comando reconocido
+
+    # === FUNCIONES DE INFORMACIÓN EN TIEMPO REAL ===
+
+    def _get_weather(self, city=None):
+        """Obtiene información del clima"""
+        if not self.realtime_available:
+            return "Funciones de clima no disponibles. Instala: pip install geocoder geopy"
+
+        try:
+            if not city:
+                city = self._get_current_city()
+
+            # Usar servicio gratuito wttr.in
+            url = f"http://wttr.in/{city}?format=j1"
+            response = requests.get(url, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                current = data['current_condition'][0]
+                temp = current['temp_C']
+                feels_like = current['FeelsLikeC']
+                humidity = current['humidity']
+                desc = current['weatherDesc'][0]['value']
+
+                return (f"Clima en {city}:\n"
+                        f"• Temperatura: {temp}°C (sensación {feels_like}°C)\n"
+                        f"• Condición: {desc}\n"
+                        f"• Humedad: {humidity}%")
+            else:
+                return f"No pude obtener el clima de {city}"
+
+        except Exception as e:
+            return f"Error obteniendo clima: {e}"
+
+    def _get_local_weather(self):
+        """Obtiene clima local basado en IP"""
+        try:
+            if not self.realtime_available:
+                return "Funciones de ubicación no disponibles"
+
+            g = geocoder.ip('me')
+            if g.city:
+                return self._get_weather(g.city)
+            else:
+                return "No pude determinar tu ubicación para el clima local"
+        except:
+            return self._get_weather("Bogotá")
+
+    def _get_temperature_info(self, text):
+        """Información específica de temperatura"""
+        city = self._extract_city_from_text(text)
+        return self._get_weather(city)
+
+    def _get_weather_forecast(self, text):
+        """Pronóstico del tiempo"""
+        try:
+            city = self._extract_city_from_text(text)
+            if not city:
+                city = self._get_current_city()
+
+            url = f"http://wttr.in/{city}?format=v2&lang=es"
+            response = requests.get(url, timeout=10)
+
+            if response.status_code == 200:
+                return f"Pronóstico para {city}: Consulta http://wttr.in/{city} para detalles completos"
+            else:
+                return f"No pude obtener el pronóstico para {city}"
+
+        except Exception as e:
+            return f"Error obteniendo pronóstico: {e}"
+
+    def _get_current_location(self):
+        """Obtiene ubicación actual"""
+        try:
+            if not self.realtime_available:
+                return "Funciones de ubicación no disponibles"
+
+            g = geocoder.ip('me')
+            if g.city and g.country:
+                return f"Tu ubicación aproximada es: {g.city}, {g.country}"
+            else:
+                return "No pude determinar tu ubicación actual"
+        except Exception as e:
+            return f"Error obteniendo ubicación: {e}"
+
+    def _get_distance_between_cities(self, text):
+        """Calcula distancia entre ciudades"""
+        try:
+            if not self.realtime_available:
+                return "Funciones de distancia no disponibles"
+
+            words = text.split()
+
+            if "de" in words and "a" in words:
+                de_idx = words.index("de")
+                a_idx = words.index("a")
+
+                city1 = " ".join(words[de_idx+1:a_idx])
+                city2 = " ".join(words[a_idx+1:])
+
+                if city1 and city2:
+                    loc1 = self.geocoder.geocode(city1)
+                    loc2 = self.geocoder.geocode(city2)
+
+                    if loc1 and loc2:
+                        distance = geodesic((loc1.latitude, loc1.longitude),
+                                            (loc2.latitude, loc2.longitude)).kilometers
+
+                        return f"Distancia aproximada de {city1} a {city2}: {distance:.0f} km"
+                    else:
+                        return f"No pude encontrar las coordenadas de una o ambas ciudades"
+
+            return "Formato: 'distancia de [ciudad1] a [ciudad2]'"
+
+        except Exception as e:
+            return f"Error calculando distancia: {e}"
+
+    def _get_route_info(self, text):
+        """Información básica de rutas"""
+        try:
+            destination = text.lower().replace("ruta", "").replace(
+                "como llegar", "").replace("a", "").strip()
+
+            if destination:
+                maps_url = f"https://www.google.com/maps/dir///{urllib.parse.quote(destination)}"
+                webbrowser.open(maps_url)
+                return f"Abriendo ruta a {destination} en Google Maps"
+            else:
+                return "Especifica el destino: 'como llegar a [lugar]'"
+
+        except Exception as e:
+            return f"Error obteniendo ruta: {e}"
+
+    def _get_time_in_city(self, text):
+        """Obtiene hora en una ciudad específica"""
+        try:
+            city = self._extract_city_from_text(text.replace("hora en", ""))
+
+            if not city:
+                return "Especifica la ciudad: 'hora en [ciudad]'"
+
+            # Usar API de zona horaria gratuita
+            try:
+                url = f"http://worldtimeapi.org/api/timezone/find/{urllib.parse.quote(city)}"
+                response = requests.get(url, timeout=10)
+
+                if response.status_code == 200:
+                    data = response.json()
+                    if data:
+                        tz_url = f"http://worldtimeapi.org/api/timezone/{data[0]}"
+                        tz_response = requests.get(tz_url, timeout=10)
+
+                        if tz_response.status_code == 200:
+                            tz_data = tz_response.json()
+                            datetime_str = tz_data['datetime']
+                            time_part = datetime_str.split(
+                                'T')[1].split('.')[0]
+                            return f"Hora en {city}: {time_part}"
+
+                now = datetime.now()
+                return f"Hora aproximada en {city}: {now.strftime('%H:%M:%S')} (referencia local)"
+            except:
+                now = datetime.now()
+                return f"Hora actual como referencia: {now.strftime('%H:%M:%S')}"
+
+        except Exception as e:
+            return f"Error obteniendo hora: {e}"
+
+    def _get_timezone_info(self, text):
+        """Información de zona horaria"""
+        try:
+            now = datetime.now()
+            local_tz = now.astimezone().tzinfo
+            utc_offset = now.astimezone().strftime('%z')
+
+            return f"Tu zona horaria: UTC{utc_offset[:3]}:{utc_offset[3:]} - {now.strftime('%H:%M:%S')}"
+        except Exception as e:
+            return f"Error obteniendo zona horaria: {e}"
+
+    def _get_sunrise_sunset(self, text):
+        """Información de amanecer y atardecer"""
+        try:
+            city = self._extract_city_from_text(text)
+            if not city:
+                city = self._get_current_city()
+
+            if not self.realtime_available:
+                return "Funciones astronómicas no disponibles"
+
+            location = self.geocoder.geocode(city)
+            if location:
+                lat, lon = location.latitude, location.longitude
+
+                url = f"https://api.sunrise-sunset.org/json?lat={lat}&lng={lon}&formatted=0"
+                response = requests.get(url, timeout=10)
+
+                if response.status_code == 200:
+                    data = response.json()
+                    if data['status'] == 'OK':
+                        sunrise = data['results']['sunrise']
+                        sunset = data['results']['sunset']
+
+                        sunrise_dt = datetime.fromisoformat(
+                            sunrise.replace('Z', '+00:00'))
+                        sunset_dt = datetime.fromisoformat(
+                            sunset.replace('Z', '+00:00'))
+
+                        return (f"En {city}:\n"
+                                f"• Amanecer: {sunrise_dt.strftime('%H:%M')} UTC\n"
+                                f"• Atardecer: {sunset_dt.strftime('%H:%M')} UTC")
+
+            return f"No pude obtener información solar para {city}"
+
+        except Exception as e:
+            return f"Error obteniendo información del sol: {e}"
+
+    def _get_news(self, text):
+        """Obtiene noticias actuales"""
+        try:
+            if "tecnología" in text or "tech" in text:
+                feed_url = self.news_rss_feeds["technology"]
+                news_type = "tecnología"
+            elif "ciencia" in text:
+                feed_url = self.news_rss_feeds["science"]
+                news_type = "ciencia"
+            else:
+                feed_url = self.news_rss_feeds["general"]
+                news_type = "generales"
+
+            feed = feedparser.parse(feed_url)
+
+            if feed.entries:
+                result = f"Últimas noticias de {news_type}:\n"
+
+                for i, entry in enumerate(feed.entries[:3], 1):
+                    title = entry.title
+                    result += f"{i}. {title}\n"
+
+                return result.strip()
+            else:
+                return "No pude obtener noticias en este momento"
+
+        except Exception as e:
+            return f"Error obteniendo noticias: {e}"
+
+    def _get_currency_rates(self, text):
+        """Obtiene cotizaciones de monedas"""
+        try:
+            url = "https://api.exchangerate-api.com/v4/latest/USD"
+            response = requests.get(url, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                rates = data['rates']
+
+                result = "Cotizaciones (base USD):\n"
+
+                main_currencies = {
+                    'EUR': 'Euro',
+                    'GBP': 'Libra Esterlina',
+                    'JPY': 'Yen Japonés',
+                    'CAD': 'Dólar Canadiense',
+                    'AUD': 'Dólar Australiano',
+                    'COP': 'Peso Colombiano'
+                }
+
+                for code, name in main_currencies.items():
+                    if code in rates:
+                        result += f"• {name}: {rates[code]:.2f}\n"
+
+                return result.strip()
+            else:
+                return "No pude obtener cotizaciones en este momento"
+
+        except Exception as e:
+            return f"Error obteniendo cotizaciones: {e}"
+
+    def _get_crypto_prices(self, text):
+        """Obtiene precios de criptomonedas"""
+        try:
+            url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,litecoin&vs_currencies=usd"
+            response = requests.get(url, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+
+                result = "Precios de criptomonedas (USD):\n"
+
+                crypto_names = {
+                    'bitcoin': 'Bitcoin (BTC)',
+                    'ethereum': 'Ethereum (ETH)',
+                    'litecoin': 'Litecoin (LTC)'
+                }
+
+                for crypto_id, name in crypto_names.items():
+                    if crypto_id in data and 'usd' in data[crypto_id]:
+                        price = data[crypto_id]['usd']
+                        result += f"• {name}: ${price:,.2f}\n"
+
+                return result.strip()
+            else:
+                return "No pude obtener precios de criptomonedas"
+
+        except Exception as e:
+            return f"Error obteniendo precios crypto: {e}"
+
+    def _get_moon_phase(self):
+        """Obtiene fase lunar actual"""
+        try:
+            now = datetime.now()
+            days_since_new_moon = (now - datetime(2000, 1, 6)).days % 29.53
+
+            if days_since_new_moon < 2:
+                phase = "Luna Nueva"
+            elif days_since_new_moon < 7:
+                phase = "Luna Creciente"
+            elif days_since_new_moon < 15:
+                phase = "Luna Llena"
+            elif days_since_new_moon < 22:
+                phase = "Luna Menguante"
+            else:
+                phase = "Luna Nueva"
+
+            return f"Fase lunar actual: {phase} (aproximada)"
+
+        except Exception as e:
+            return f"Error obteniendo fase lunar: {e}"
+
+    def _get_iss_location(self):
+        """Obtiene ubicación actual de la ISS"""
+        try:
+            url = "http://api.open-notify.org/iss-now.json"
+            response = requests.get(url, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                lat = float(data['iss_position']['latitude'])
+                lon = float(data['iss_position']['longitude'])
+
+                return f"Estación Espacial Internacional:\n• Latitud: {lat:.2f}°\n• Longitud: {lon:.2f}°"
+            else:
+                return "No pude obtener la ubicación de la ISS"
+
+        except Exception as e:
+            return f"Error obteniendo ubicación ISS: {e}"
+
+    def _get_detailed_ip_info(self):
+        """Información detallada de IP"""
+        try:
+            response = requests.get("http://ipinfo.io/json", timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                return (f"Información de tu IP:\n"
+                        f"• IP: {data.get('ip', 'N/A')}\n"
+                        f"• Ciudad: {data.get('city', 'N/A')}\n"
+                        f"• Región: {data.get('region', 'N/A')}\n"
+                        f"• País: {data.get('country', 'N/A')}\n"
+                        f"• ISP: {data.get('org', 'N/A')}")
+            else:
+                return "No pude obtener información detallada de IP"
+
+        except Exception as e:
+            return f"Error obteniendo info de IP: {e}"
+
+    def _test_internet_speed(self):
+        """Test básico de velocidad de internet"""
+        try:
+            start_time = time.time()
+            response = requests.get("http://google.com", timeout=10)
+            end_time = time.time()
+
+            if response.status_code == 200:
+                latency = (end_time - start_time) * 1000
+                return f"Test básico de conexión:\n• Latencia a Google: {latency:.0f} ms\n• Estado: Conexión activa"
+            else:
+                return "Problemas de conectividad detectados"
+
+        except Exception as e:
+            return f"Error testando internet: {e}"
+
+    # === FUNCIONES AUXILIARES PARA INFORMACIÓN EN TIEMPO REAL ===
+
+    def _extract_city_from_text(self, text):
+        """Extrae nombre de ciudad del texto"""
+        text = text.replace("clima en", "").replace(
+            "hora en", "").replace("tiempo en", "")
+        text = text.replace("de", "").replace("en", "").strip()
+
+        if text:
+            return text.title()
+        return None
+
+    def _get_current_city(self):
+        """Obtiene ciudad actual basada en IP"""
+        try:
+            if self.realtime_available:
+                g = geocoder.ip('me')
+                return g.city if g.city else "Piura"
+            return "Piura"
+        except:
+            return "Piura"
+
+    # === IMPLEMENTACIÓN DE FUNCIONES DE CONTROL DE SISTEMA ===
+
+    # === IMPLEMENTACIÓN DE FUNCIONES DE CONTROL DE SISTEMA ===
+
+    def _shutdown_system(self, text):
+        try:
+            if "cancelar" in text or "abort" in text:
+                subprocess.run(["shutdown", "/a"], check=True)
+                return "Apagado cancelado"
+
+            import re
+            time_match = re.search(r'(\d+)\s*(minuto|segundo)', text)
+
+            if time_match:
+                time_value = int(time_match.group(1))
+                time_unit = time_match.group(2)
+                seconds = time_value * 60 if "minuto" in time_unit else time_value
+                subprocess.run(
+                    ["shutdown", "/s", "/t", str(seconds)], check=True)
+                return f"Sistema se apagará en {time_value} {time_unit}(s)"
+            else:
+                subprocess.run(["shutdown", "/s", "/t", "5"], check=True)
+                return "Apagando sistema en 5 segundos"
+        except Exception as e:
+            return f"Error apagando sistema: {e}"
+
+    def _restart_system(self):
+        try:
+            subprocess.run(["shutdown", "/r", "/t", "5"], check=True)
+            return "Reiniciando sistema en 5 segundos"
+        except Exception as e:
+            return f"Error reiniciando: {e}"
+
+    def _hibernate_system(self):
+        try:
+            subprocess.run(["powercfg", "/hibernate", "on"], check=True)
+            subprocess.run(
+                ["rundll32.exe", "powrprof.dll,SetSuspendState", "1,1,0"], check=True)
+            return "Hibernando sistema"
+        except Exception as e:
+            return f"Error hibernando: {e}"
+
+    def _sleep_system(self):
+        try:
+            subprocess.run(
+                ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], check=True)
+            return "Suspendiendo sistema"
+        except Exception as e:
+            return f"Error suspendiendo: {e}"
+
+    def _lock_system(self):
+        try:
+            ctypes.windll.user32.LockWorkStation()
+            return "Sistema bloqueado"
+        except Exception as e:
+            return f"Error bloqueando: {e}"
+
+    # === CONTROL DE VENTANAS ===
+
+    def _maximize_window(self):
+        try:
+            hwnd = win32gui.GetForegroundWindow()
+            win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
+            return "Ventana maximizada"
+        except Exception as e:
+            return f"Error maximizando: {e}"
+
+    def _minimize_window(self):
+        try:
+            hwnd = win32gui.GetForegroundWindow()
+            win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+            return "Ventana minimizada"
+        except Exception as e:
+            return f"Error minimizando: {e}"
+
+    def _close_window(self):
+        try:
+            hwnd = win32gui.GetForegroundWindow()
+            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+            return "Ventana cerrada"
+        except Exception as e:
+            return f"Error cerrando ventana: {e}"
+
+    def _switch_window(self):
+        try:
+            pyautogui.keyDown('alt')
+            pyautogui.press('tab')
+            pyautogui.keyUp('alt')
+            return "Cambiando ventana"
+        except Exception as e:
+            return f"Error cambiando ventana: {e}"
+
+    # === CONTROL DE ARCHIVOS ===
+
+    def _create_folder(self, text):
+        try:
+            folder_name = text.lower().replace("crear carpeta", "").strip()
+            if not folder_name:
+                folder_name = f"Nueva_Carpeta_{datetime.now().strftime('%H%M%S')}"
+
+            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+            folder_path = os.path.join(desktop, folder_name)
+            os.makedirs(folder_path, exist_ok=True)
+
+            return f"Carpeta '{folder_name}' creada en el escritorio"
+        except Exception as e:
+            return f"Error creando carpeta: {e}"
+
+    def _search_files(self, text):
+        try:
+            filename = text.lower().replace("buscar archivo", "").strip()
+            if not filename:
+                return "Especifica el nombre del archivo"
+
+            search_locations = [
+                os.path.expanduser("~/Desktop"),
+                os.path.expanduser("~/Documents"),
+                os.path.expanduser("~/Downloads")
+            ]
+
+            found_files = []
+            for location in search_locations:
+                if os.path.exists(location):
+                    for root, dirs, files in os.walk(location):
+                        for file in files:
+                            if filename.lower() in file.lower():
+                                found_files.append(os.path.join(root, file))
+                                if len(found_files) >= 5:
+                                    break
+                        if len(found_files) >= 5:
+                            break
+
+            if found_files:
+                result = f"Archivos encontrados para '{filename}':\n"
+                for file in found_files:
+                    result += f"• {os.path.basename(file)} en {os.path.dirname(file)}\n"
+                return result.strip()
+            else:
+                return f"No se encontraron archivos con '{filename}'"
+        except Exception as e:
+            return f"Error buscando archivos: {e}"
+
+    # === CONTROL DE PROCESOS ===
+
+    def _list_processes(self):
+        try:
+            processes = []
+            for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent']):
+                try:
+                    if proc.info['cpu_percent'] > 1 or proc.info['memory_percent'] > 1:
+                        processes.append(proc.info)
+                except:
+                    pass
+
+            top_processes = sorted(
+                processes, key=lambda x: x['cpu_percent'], reverse=True)[:5]
+
+            result = "Top 5 procesos por CPU:\n"
+            for proc in top_processes:
+                result += f"• {proc['name']}: CPU {proc['cpu_percent']:.1f}%, RAM {proc['memory_percent']:.1f}%\n"
+
+            return result.strip()
+        except Exception as e:
+            return f"Error listando procesos: {e}"
+
+    def _kill_process(self, text):
+        try:
+            process_name = text.lower().replace(
+                "cerrar proceso", "").replace("kill", "").strip()
+            if not process_name:
+                return "Especifica el nombre del proceso a cerrar"
+
+            killed = False
+            for proc in psutil.process_iter(['pid', 'name']):
+                try:
+                    if process_name.lower() in proc.info['name'].lower():
+                        proc.terminate()
+                        killed = True
+                except:
+                    pass
+
+            if killed:
+                return f"Proceso '{process_name}' terminado"
+            else:
+                return f"No se encontró proceso '{process_name}'"
+        except Exception as e:
+            return f"Error terminando proceso: {e}"
+
+    def _system_performance(self):
+        try:
+            cpu_percent = psutil.cpu_percent(interval=1)
+            memory = psutil.virtual_memory()
+            disk = psutil.disk_usage('/')
+
+            return (f"Rendimiento del sistema:\n"
+                    f"• CPU: {cpu_percent}%\n"
+                    f"• RAM: {memory.percent}% ({memory.used//1024//1024//1024}GB/{memory.total//1024//1024//1024}GB)\n"
+                    f"• Disco: {disk.percent}% usado")
+        except Exception as e:
+            return f"Error obteniendo rendimiento: {e}"
+
+    # === INFORMACIÓN DEL SISTEMA ===
+
+    def _system_info(self):
+        try:
+            import platform
+
+            system_info = {
+                "Sistema": platform.system(),
+                "Versión": platform.version(),
+                "Procesador": platform.processor(),
+                "Arquitectura": platform.architecture()[0],
+                "Nombre de PC": platform.node()
+            }
+
+            result = "Información del sistema:\n"
+            for key, value in system_info.items():
+                result += f"• {key}: {value}\n"
+
+            return result.strip()
+        except Exception as e:
+            return f"Error obteniendo información: {e}"
+
+    def _disk_space(self):
+        try:
+            drives = ['C:', 'D:', 'E:', 'F:']
+            result = "Espacio en disco:\n"
+
+            for drive in drives:
+                try:
+                    if os.path.exists(drive):
+                        disk = psutil.disk_usage(drive)
+                        total_gb = disk.total // 1024 // 1024 // 1024
+                        used_gb = disk.used // 1024 // 1024 // 1024
+                        free_gb = disk.free // 1024 // 1024 // 1024
+
+                        result += f"• {drive} {used_gb}GB/{total_gb}GB usado ({disk.percent:.1f}%)\n"
+                except:
+                    pass
+
+            return result.strip()
+        except Exception as e:
+            return f"Error obteniendo espacio: {e}"
+
+    # === CONTROL DE RED ===
+
+    def _get_ip_info(self):
+        try:
+            local_ip = subprocess.check_output(
+                "ipconfig | findstr IPv4", shell=True, text=True).strip()
+            local_ip = local_ip.split(":")[-1].strip()
+
+            try:
+                external_ip = requests.get(
+                    "https://ipinfo.io/ip", timeout=5).text.strip()
+            except:
+                external_ip = "No disponible"
+
+            return f"IP Local: {local_ip}\nIP Externa: {external_ip}"
+        except Exception as e:
+            return f"Error obteniendo IP: {e}"
+
+    def _ping_host(self, text):
+        try:
+            host = text.lower().replace("ping", "").strip()
+            if not host:
+                host = "google.com"
+
+            result = subprocess.run(["ping", "-n", "4", host],
+                                    capture_output=True, text=True, timeout=10)
+
+            if result.returncode == 0:
+                lines = result.stdout.split('\n')
+                avg_time = [
+                    line for line in lines if "Average" in line or "Media" in line]
+                if avg_time:
+                    return f"Ping a {host} exitoso. {avg_time[0].strip()}"
+                else:
+                    return f"Ping a {host} exitoso"
+            else:
+                return f"Ping a {host} falló"
+        except Exception as e:
+            return f"Error en ping: {e}"
+
+    # === AUTOMATIZACIÓN ===
+
+    def _take_screenshot(self):
+        try:
+            screenshot = pyautogui.screenshot()
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+            filename = f"captura_{timestamp}.png"
+            filepath = os.path.join(desktop, filename)
+            screenshot.save(filepath)
+
+            return f"Captura guardada como {filename} en el escritorio"
+        except Exception as e:
+            return f"Error tomando captura: {e}"
+
+    def _type_text(self, text):
+        try:
+            text_to_type = text.lower().replace(
+                "escribir texto", "").replace("type", "").strip()
+            if not text_to_type:
+                return "Especifica el texto a escribir"
+
+            time.sleep(2)
+            pyautogui.typewrite(text_to_type, interval=0.05)
+
+            return f"Texto escrito: {text_to_type}"
+        except Exception as e:
+            return f"Error escribiendo texto: {e}"
+
+    def _press_key(self, text):
+        try:
+            key_text = text.lower().replace("presionar tecla", "").strip()
+
+            key_mappings = {
+                "enter": "enter",
+                "espacio": "space",
+                "escape": "esc",
+                "control": "ctrl",
+                "alt": "alt",
+                "shift": "shift",
+                "tab": "tab",
+                "delete": "delete",
+                "backspace": "backspace"
+            }
+
+            key = key_mappings.get(key_text, key_text)
+            pyautogui.press(key)
+
+            return f"Tecla '{key}' presionada"
+        except Exception as e:
+            return f"Error presionando tecla: {e}"
+
+    def _mouse_click(self, text):
+        try:
+            text_lower = text.lower()
+
+            if "derecho" in text_lower:
+                pyautogui.rightClick()
+                return "Clic derecho realizado"
+            elif "doble" in text_lower:
+                pyautogui.doubleClick()
+                return "Doble clic realizado"
+            else:
+                pyautogui.click()
+                return "Clic izquierdo realizado"
+        except Exception as e:
+            return f"Error haciendo clic: {e}"
+
+    def _move_mouse(self, text):
+        try:
+            import re
+            coords = re.findall(r'\d+', text)
+
+            if len(coords) >= 2:
+                x, y = int(coords[0]), int(coords[1])
+                pyautogui.moveTo(x, y, duration=0.5)
+                return f"Mouse movido a ({x}, {y})"
+            else:
+                return "Especifica coordenadas: mover mouse 100 200"
+        except Exception as e:
+            return f"Error moviendo mouse: {e}"
+
+    def _system_volume_control(self, text):
+        try:
+            text_lower = text.lower()
+
+            if "subir" in text_lower or "aumentar" in text_lower:
+                for _ in range(5):
+                    pyautogui.press('volumeup')
+                return "Volumen del sistema aumentado"
+
+            elif "bajar" in text_lower or "disminuir" in text_lower:
+                for _ in range(5):
+                    pyautogui.press('volumedown')
+                return "Volumen del sistema disminuido"
+
+            elif "máximo" in text_lower:
+                for _ in range(20):
+                    pyautogui.press('volumeup')
+                return "Volumen al máximo"
+
+            else:
+                return "Comandos: subir volumen sistema, bajar volumen sistema, volumen máximo sistema"
+        except Exception as e:
+            return f"Error controlando volumen: {e}"
+
+    def _mute_system(self):
+        try:
+            pyautogui.press('volumemute')
+            return "Sistema silenciado/desilenciado"
+        except Exception as e:
+            return f"Error silenciando sistema: {e}"
+
+    def _google_search(self, text):
+        try:
+            query = text.lower().replace("buscar en google", "").strip()
+            if not query:
+                return "Especifica qué buscar"
+
+            search_url = f"https://www.google.com/search?q={urllib.parse.quote(query)}"
+            webbrowser.open(search_url)
+
+            return f"Buscando '{query}' en Google"
+        except Exception as e:
+            return f"Error buscando en Google: {e}"
+
+    # === FUNCIONES ORIGINALES (CÁLCULOS, APPS, NOTAS, ETC.) ===
+
+    def _handle_calculation(self, text):
+        try:
+            import re
+
+            pattern = r'(\d+(?:\.\d+)?)\s*([+\-*/])\s*(\d+(?:\.\d+)?)'
+            match = re.search(pattern, text)
+
+            if match:
+                num1, op, num2 = match.groups()
+                num1, num2 = float(num1), float(num2)
+
+                if op == '+':
+                    result = num1 + num2
+                elif op == '-':
+                    result = num1 - num2
+                elif op == '*':
+                    result = num1 * num2
+                elif op == '/':
+                    if num2 != 0:
+                        result = num1 / num2
+                    else:
+                        return "No se puede dividir por cero"
+
+                if result == int(result):
+                    return f"{num1:g} {op} {num2:g} = {int(result)}"
+                else:
+                    return f"{num1:g} {op} {num2:g} = {result:.2f}"
+
+            if "raíz" in text and "cuadrada" in text:
+                numbers = re.findall(r'\d+(?:\.\d+)?', text)
+                if numbers:
+                    num = float(numbers[0])
+                    if num >= 0:
+                        result = math.sqrt(num)
+                        return f"La raíz cuadrada de {num:g} es {result:.2f}"
+                    else:
+                        return "No se puede calcular la raíz cuadrada de un número negativo"
+
+            return "No pude entender el cálculo. Intenta con formato como '2 + 3' o 'raíz cuadrada de 16'"
+
+        except Exception as e:
+            return f"Error en el cálculo: {str(e)}"
+
+    def _openApp(self, text):
+        text_lower = text.lower()
+
+        try:
+            if "chrome" in text_lower or "navegador" in text_lower:
+                subprocess.Popen(["chrome"])
+                return "Abriendo Google Chrome"
+
+            elif "notepad" in text_lower or "bloc de notas" in text_lower:
+                subprocess.Popen(["notepad"])
+                return "Abriendo Bloc de notas"
+
+            elif "calculadora" in text_lower:
+                subprocess.Popen(["calc"])
+                return "Abriendo Calculadora"
+
+            elif "explorador" in text_lower or "archivos" in text_lower:
+                subprocess.Popen(["explorer"])
+                return "Abriendo Explorador de archivos"
+
+            elif "youtube" in text_lower:
+                webbrowser.open("https://youtube.com")
+                return "Abriendo YouTube en el navegador"
+
+            elif "google" in text_lower:
+                webbrowser.open("https://google.com")
+                return "Abriendo Google en el navegador"
+
+            elif "spotify" in text_lower:
+                subprocess.Popen(["spotify"])
+                return "Abriendo Spotify"
+
+            else:
+                return "No reconozco esa aplicación. Puedo abrir: Chrome, Notepad, Calculadora, Explorador, YouTube, Google o Spotify"
+
+        except Exception as e:
+            return f"Error abriendo aplicación: {str(e)}"
+
+    def _handle_note(self, text):
+        try:
+            note_content = text.lower().replace("nota", "").replace("apunta", "").strip()
+            if not note_content:
+                return "¿Qué quieres que apunte?"
+
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+            note_line = f"[{timestamp}] {note_content}\n"
+
+            with open(NOTES_FILE, 'a', encoding='utf-8') as f:
+                f.write(note_line)
+
+            return f"Nota guardada: {note_content}"
+
+        except Exception as e:
+            return f"Error guardando nota: {str(e)}"
+
+    def _read_notes(self):
+        try:
+            if not os.path.exists(NOTES_FILE):
+                return "No tienes notas guardadas"
+
+            with open(NOTES_FILE, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+
+            if not lines:
+                return "No tienes notas guardadas"
+
+            recent_notes = lines[-3:]
+            response = "Tus últimas notas son:\n"
+            for note in recent_notes:
+                response += note.strip() + "\n"
+
+            return response.strip()
+
+        except Exception as e:
+            return f"Error leyendo notas: {str(e)}"
+
+    def _handle_reminder(self, text):
+        try:
+            reminder_text = text.lower().replace(
+                "recuerda", "").replace("recordatorio", "").strip()
+            if not reminder_text:
+                return "¿Qué quieres que recuerde?"
+
+            reminder = {
+                "text": reminder_text,
+                "created": datetime.now().isoformat(),
+                "id": len(self.reminders) + 1
+            }
+
+            self.reminders.append(reminder)
+            self._save_reminders()
+
+            return f"Recordatorio guardado: {reminder_text}"
+
+        except Exception as e:
+            return f"Error guardando recordatorio: {str(e)}"
+
+    def _list_reminders(self):
+        if not self.reminders:
+            return "No tienes recordatorios guardados"
+
+        response = "Tus recordatorios:\n"
+        for reminder in self.reminders[-5:]:
+            created = datetime.fromisoformat(reminder["created"])
+            response += f"• {reminder['text']} (creado {created.strftime('%d/%m %H:%M')})\n"
+
+        return response.strip()
+
+    def _tell_joke(self):
+        jokes = [
+            "¿Por qué los pájaros vuelan hacia el sur en invierno? Porque es muy lejos para caminar.",
+            "¿Qué le dice un taco a otro taco? ¿Quieres que vayamos por unas quesadillas?",
+            "¿Cómo se llama el campeón de buceo japonés? Tokofondo.",
+            "¿Qué hace una abeja en el gimnasio? ¡Zum-ba!",
+            "¿Por qué los peces no pagan impuestos? Porque viven en bancos."
+        ]
+        return random.choice(jokes)
+
+    def _random_number(self, text):
+        try:
+            import re
+            numbers = re.findall(r'\d+', text)
+
+            if len(numbers) >= 2:
+                min_num, max_num = int(numbers[0]), int(numbers[1])
+                if min_num > max_num:
+                    min_num, max_num = max_num, min_num
+                result = random.randint(min_num, max_num)
+                return f"Número aleatorio entre {min_num} y {max_num}: {result}"
+            else:
+                result = random.randint(1, 100)
+                return f"Número aleatorio del 1 al 100: {result}"
+
+        except:
+            result = random.randint(1, 100)
+            return f"Número aleatorio del 1 al 100: {result}"
+
+    def _flip_coin(self):
+        result = random.choice(["cara", "cruz"])
+        return f"La moneda cayó en: {result}"
+
+    # === CONTROL DE MÚSICA ===
+
+    def _handle_music_play(self, text):
+        try:
+            with keyboard.Controller() as kb:
+                kb.press(Key.media_play_pause)
+                kb.release(Key.media_play_pause)
+            return "Reproduciendo música"
+        except Exception as e:
+            return f"Error reproduciendo música: {e}"
+
+    def _handle_music_pause(self):
+        try:
+            with keyboard.Controller() as kb:
+                kb.press(Key.media_play_pause)
+                kb.release(Key.media_play_pause)
+            return "Pausando música"
+        except Exception as e:
+            return f"Error pausando música: {e}"
+
+    def _handle_music_next(self):
+        try:
+            with keyboard.Controller() as kb:
+                kb.press(Key.media_next)
+                kb.release(Key.media_next)
+            return "Siguiente canción"
+        except Exception as e:
+            return f"Error cambiando canción: {e}"
+
+    def _handle_music_previous(self):
+        try:
+            with keyboard.Controller() as kb:
+                kb.press(Key.media_previous)
+                kb.release(Key.media_previous)
+            return "Canción anterior"
+        except Exception as e:
+            return f"Error cambiando canción: {e}"
+
+    def _handle_music_volume(self, text):
+        try:
+            text_lower = text.lower()
+
+            if "sube" in text_lower or "subir" in text_lower:
+                with keyboard.Controller() as kb:
+                    kb.press(Key.media_volume_up)
+                    kb.release(Key.media_volume_up)
+                return "Subiendo volumen de música"
+
+            elif "baja" in text_lower or "bajar" in text_lower:
+                with keyboard.Controller() as kb:
+                    kb.press(Key.media_volume_down)
+                    kb.release(Key.media_volume_down)
+                return "Bajando volumen de música"
+
+            elif "silencio" in text_lower or "mute" in text_lower:
+                with keyboard.Controller() as kb:
+                    kb.press(Key.media_volume_mute)
+                    kb.release(Key.media_volume_mute)
+                return "Silenciando música"
+
+            else:
+                return "Comandos de volumen: sube volumen, baja volumen, silencio"
+
+        except Exception as e:
+            return f"Error controlando volumen: {e}"
+
+    def _system_status(self):
+        try:
+            cpu_percent = psutil.cpu_percent(interval=0.1)
+            memory = psutil.virtual_memory()
+
+            return (f"Sistema funcionando correctamente\n"
+                    f"CPU: {cpu_percent}%, RAM: {memory.percent}%\n"
+                    f"Hora: {datetime.now().strftime('%H:%M:%S')}")
+        except:
+            return f"Sistema funcionando. Hora: {datetime.now().strftime('%H:%M:%S')}"
+
+
+class CompleteAssistant:
+    def __init__(self):
+        self.running = False
+        self.command_queue = queue.Queue()
+        self.tts_queue = queue.Queue()
+
+        # Contadores para debug
+        self.command_count = 0
+        self.tts_count = 0
+        self.audio_failures = 0
+
+        # Componentes
+        self.speech = SimpleSpeech()
+        self.llama = SimpleLlama()
+        self.tts = SafeAudioTTS()
+        self.functions = CompleteSystemFunctions(speak_callback=self.tts.speak)
+
+        # Variables para audio
+        self.stream = None
+        self.is_listening = False
+
+        # Servidor móvil
+        self.mobile_server = None
+
+        # Hilos
+        self.threads = []
+
+    def start_mobile_server(self):
+        if self.mobile_server is None:
+            self.mobile_server = GASMobileServer(
+                gas_functions=self.functions,
+                tts_callback=self.tts.speak,
+                llama=self.llama
+            )
+            # Iniciar el servidor en un nuevo hilo
+            server_thread = threading.Thread(
+                target=self.mobile_server.start_server,
+                args=('0.0.0.0', 5000),
+                daemon=True
+            )
+            server_thread.start()
+            self.threads.append(server_thread)
+            logger.info("🌐 Servidor móvil iniciado en http://0.0.0.0:5000")
+
+    def start(self):
+        logger.info("🚀 Iniciando GAS COMPLETO (Con Control Total de PC)")
+        self.running = True
+
+        # Iniciar hilos
+        threads = [
+            threading.Thread(target=self._audio_thread, name="Audio"),
+            threading.Thread(target=self._process_thread, name="Process"),
+            threading.Thread(target=self._tts_thread, name="TTS")
+        ]
+
+        for t in threads:
+            t.daemon = True
+            t.start()
+            self.threads.append(t)
+
+        logger.info("✅ GAS COMPLETO listo!")
+        print("\n" + "="*70)
+        print("🤖 GAS CONTROL TOTAL DE PC ACTIVO")
+        print("🔊 MODO: Audio + Texto + Control Completo del Sistema")
+        print("📋 Comandos disponibles:")
+        print("   🕒 Tiempo: hora, fecha, día de la semana")
+        print("   🖥️  Sistema: apagar, reiniciar, hibernar, suspender, bloquear")
+        print("   🪟 Ventanas: maximizar, minimizar, cerrar ventana, cambiar ventana")
+        print("   📁 Archivos: crear carpeta, buscar archivo")
+        print("   ⚙️  Procesos: procesos activos, cerrar proceso, rendimiento")
+        print("   🌐 Red: ip local/externa, ping")
+        print("   📷 Pantalla: captura de pantalla")
+        print("   🎛️  Audio: volumen sistema, silenciar sistema")
+        print("   ⌨️  Automatización: escribir texto, presionar tecla, hacer clic")
+        print("   📊 Info: información sistema, espacio disco")
+        print("   🔍 Búsqueda: buscar en google")
+        print("   🧮 Cálculos: operaciones matemáticas")
+        print("   📱 Apps: abrir Chrome, Notepad, Calculadora, etc.")
+        print("   📝 Notas: tomar y leer notas")
+        print("   ⏰ Recordatorios: crear y listar recordatorios")
+        print("   🎵 Música: reproducir, pausar, siguiente, anterior, volumen")
+        print("   🎲 Entretenimiento: chistes, números aleatorios, moneda")
+        print("🎤 Di 'GAS' seguido de tu comando...")
+        print("🛑 Ctrl+C para salir")
+        print("="*70 + "\n")
+
+        try:
+            while self.running:
+                time.sleep(10)  # Status cada 10 segundos
+                logger.info(
+                    f"📊 Estado: Comandos={self.command_count}, TTS={self.tts_count}, AudioFails={self.audio_failures}")
+
+                # Auto-deshabilitar audio si hay muchas fallas consecutivas
+                if self.audio_failures > 10 and self.tts.audio_enabled:
+                    logger.warning(
+                        "⚠️ Muchas fallas de audio consecutivas - desactivando audio automáticamente")
+                    self.tts.disable_audio()
+
+                # Reiniciar contador de fallos cada 30 segundos si hay actividad exitosa
+                if self.command_count > 0:
+                    self.audio_failures = 0
+
+        except KeyboardInterrupt:
+            logger.info("Cerrando...")
+            self.stop()
+
+    def stop(self):
+        self.running = False
+        self._stop_audio()
+        logger.info("✅ GAS COMPLETO detenido")
+
+    def _audio_thread(self):
+        def audio_callback(indata, frames, time, status):
+            if status:
+                logger.warning(f"Estado del audio: {status}")
+            if self.is_listening:
+                try:
+                    text = self.speech.process_audio(indata.tobytes())
+                    if text:
+                        self.command_queue.put(text)
+                        # Reduce fallos si hay éxito
+                        self.audio_failures = max(0, self.audio_failures - 1)
+                except Exception as e:
+                    logger.error(f"Error en callback de audio: {e}")
+                    self.audio_failures += 1
+
+        try:
+            self.stream = sd.InputStream(
+                samplerate=SAMPLERATE,
+                channels=1,
+                callback=audio_callback,
+                dtype='int16'
+            )
+            self.stream.start()
+            self.is_listening = True
+            logger.info("🎤 Audio iniciado")
+
+            while self.running:
+                time.sleep(0.1)
+
+        except Exception as e:
+            logger.error(f"Error en hilo audio: {e}")
+            logger.error(f"Traceback: {traceback.format_exc()}")
+            logger.info("Continuando sin captura de audio...")
+
+    def _stop_audio(self):
+        self.is_listening = False
+        if self.stream:
+            self.stream.stop()
+            self.stream.close()
+        logger.info("🎤 Audio detenido")
+
+    def _process_thread(self):
+        while self.running:
+            try:
+                text = self.command_queue.get(timeout=1)
+                self.command_count += 1
+                logger.info(f"📝 Comando #{self.command_count}: {text}")
+
+                text_lower = text.lower().strip()
+
+                # Verificar que empiece con "gas"
+                if not text_lower.startswith("gas"):
+                    logger.info(
+                        f"🚫 Comando ignorado - no empieza con 'gas': {text}")
+                    continue
+
+                # Remover "gas" del inicio
+                command_text = text_lower[3:].strip()
+                if not command_text:
+                    logger.info("🚫 Comando vacío después de 'gas'")
+                    continue
+
+                logger.info(f"✅ Procesando comando: {command_text}")
+
+                # Procesar comando
+                response = self.functions.handle_command(command_text)
+
+                # Manejar señales especiales
+                if response == "activar_audio":
+                    self.tts.enable_audio()
+                    self.audio_failures = 0
+                    response = "Audio reactivado"
+                elif response == "desactivar_audio":
+                    self.tts.disable_audio()
+                    response = "Audio desactivado - solo texto"
+
+                # Si no hay respuesta especial, usar Llama
+                if response is None:
+                    response = self.llama.generate_response(command_text)
+
+                if response:
+                    self.tts_queue.put(response)
+
+            except queue.Empty:
+                continue
+            except Exception as e:
+                logger.error(
+                    f"Error procesando comando #{self.command_count}: {e}")
+                logger.error(f"Traceback: {traceback.format_exc()}")
+                continue
+
+    def _tts_thread(self):
+        while self.running:
+            try:
+                text = self.tts_queue.get(timeout=1)
+                self.tts_count += 1
+
+                logger.info(f"🔊 TTS #{self.tts_count} iniciando...")
+
+                start_time = time.time()
+
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+
+                try:
+                    task = loop.create_task(self.tts.speak(text))
+                    loop.run_until_complete(asyncio.wait_for(task, timeout=30))
+
+                    duration = time.time() - start_time
+                    logger.info(
+                        f"✅ TTS #{self.tts_count} completado en {duration:.1f}s")
+
+                except asyncio.TimeoutError:
+                    logger.warning(f"⚠️ TTS #{self.tts_count} timeout")
+                    self.audio_failures += 1
+                except Exception as tts_error:
+                    logger.warning(
+                        f"⚠️ TTS #{self.tts_count} error: {tts_error}")
+                    self.audio_failures += 1
+                finally:
+                    loop.close()
+
+            except queue.Empty:
+                continue
+            except Exception as e:
+                logger.error(f"Error en hilo TTS #{self.tts_count}: {e}")
+                self.audio_failures += 1
+                continue
+
+
+class GASMobileServer:
+    def __init__(self, gas_functions, tts_callback, llama=None):
+        self.gas_functions = gas_functions
+        self.tts_callback = tts_callback
+        self.llama = llama
+        self.app = Flask(__name__)
+        self.app.config['SECRET_KEY'] = 'gas_mobile_secret'
+        self.socketio = SocketIO(self.app, cors_allowed_origins="*")
+        self.setup_routes()
+
+    def setup_routes(self):
+        @self.app.route('/api/status', methods=['GET'])
+        def get_status():
+            return jsonify({
+                'status': 'online',
+                'timestamp': datetime.now().isoformat()
+            })
+
+        @self.app.route('/api/command', methods=['POST'])
+        def process_command():
+            try:
+                data = request.json
+                command = data.get('command', '')
+                response = self.gas_functions.handle_command(command)
+                if response is None and self.llama:
+                    response = self.llama.generate_response(command)
+                return jsonify({
+                    'success': True,
+                    'response': response,
+                    'command': command,
+                    'timestamp': datetime.now().isoformat()
+                })
+            except Exception as e:
+                return jsonify({
+                    'success': False,
+                    'error': str(e),
+                    'timestamp': datetime.now().isoformat()
+                }), 500
+
+        @self.socketio.on('connect')
+        def handle_connect():
+            print(f"📱 Cliente móvil conectado: {request.sid}")
+            emit('status', {'message': 'Conectado a GAS',
+                 'status': 'connected'})
+
+        @self.socketio.on('voice_command')
+        def handle_voice_command(data):
+            try:
+                command = data.get('command', '')
+                print(f"🎙️ Comando de voz recibido: {command}")
+                response = self.gas_functions.handle_command(command)
+                if response is None and self.llama:
+                    response = self.llama.generate_response(command)
+                emit('command_response', {
+                    'response': response,
+                    'command': command,
+                    'timestamp': datetime.now().isoformat()
+                })
+                if self.tts_callback:
+                    threading.Thread(target=self.tts_callback,
+                                     args=(response,), daemon=True).start()
+            except Exception as e:
+                emit('command_error', {
+                    'error': str(e),
+                    'command': data.get('command', ''),
+                    'timestamp': datetime.now().isoformat()
+                })
+
+    def start_server(self, host='0.0.0.0', port=5000):
+        try:
+            print(f"🌐 Iniciando servidor GAS Mobile en {host}:{port}")
+            # Intentar primero con el puerto especificado
+            try:
+                self.socketio.run(self.app, host=host, port=port, debug=False)
+            except OSError:
+                # Si falla, intentar con un puerto alternativo
+                alt_port = 5001
+                print(
+                    f"⚠️ Puerto {port} no disponible, intentando con puerto {alt_port}")
+                self.socketio.run(self.app, host=host,
+                                  port=alt_port, debug=False)
+        except Exception as e:
+            print(f"❌ Error iniciando servidor mobile: {str(e)}")
+            print(
+                "💡 Tip: Asegúrate de que no haya otra instancia del servidor ejecutándose")
+            # No propagar el error para que el resto de la aplicación siga funcionando
+            return False
+
+
+# ==================== MAIN ====================
+
+
+def main():
+    try:
+        print("🔍 Verificando prerrequisitos...")
+
+        if not os.path.exists(VOSK_MODEL_PATH):
+            print(f"❌ Modelo Vosk no encontrado: {VOSK_MODEL_PATH}")
+            print("📥 Descarga desde: https://alphacephei.com/vosk/models")
+            return 1
+
+        print("✅ Modelo Vosk encontrado")
+        print("🚀 Iniciando GAS COMPLETO con Control Total de PC...")
+
+        # Crear asistente completo
+        assistant = CompleteAssistant()
+        assistant.start_mobile_server()
+        assistant.start()
+
+    except KeyboardInterrupt:
+        print("\n👋 ¡Hasta luego!")
+    except Exception as e:
+        print(f"❌ Error crítico: {e}")
+        traceback.print_exc()
+        return 1
+
+    try:
+        print("🚀 Iniciando sistema GAS...")
+
+        # Inicializar el asistente completo
+        assistant = CompleteAssistant()
+
+        # Iniciar el servidor móvil (Flask + SocketIO)
+        assistant.start_mobile_server()
+
+        # Iniciar el asistente principal (puede incluir bucle de comandos, interfaz, etc.)
+        assistant.start()
+
+    except Exception as e:
+        print(f"❌ Error al iniciar el sistema: {e}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
